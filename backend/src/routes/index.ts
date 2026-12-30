@@ -10,6 +10,7 @@ import priceMatrixRouter from "./priceMatrix.route";
 import expenseRouter from "./expense.route";
 import dashboardRouter from "./dashboard.route";
 import productionRouter from "./production.route";
+import materialRouter from "./material.route";
 
 const router = Router();
 
@@ -27,5 +28,6 @@ router.use("/price-matrix", priceMatrixRouter);
 router.use("/expenses", expenseRouter);
 router.use("/dashboard", dashboardRouter);
 router.use("/production", productionRouter);
+router.use("/materials", materialRouter);
 
 export default router;

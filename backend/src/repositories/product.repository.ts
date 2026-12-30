@@ -6,6 +6,27 @@ import {
     UpdateProductDTO,
 } from '../types/product.types';
 
+const productInclude = {
+    units: {
+        orderBy: { conversionQty: 'asc' as const },
+    },
+    recipes: {
+        include: {
+            material: {
+                select: {
+                    id: true,
+                    name: true,
+                    productionUnit: true,
+                    purchaseUnit: true,
+                    conversionQty: true,
+                    lastBuyPrice: true,
+                },
+            },
+        },
+        orderBy: { createdAt: 'asc' as const },
+    },
+};
+
 export class ProductRepository {
     async findMany(search?: string) {
         const where: Prisma.ProductWhereInput = {
@@ -21,11 +42,7 @@ export class ProductRepository {
 
         return prisma.product.findMany({
             where,
-            include: {
-                units: {
-                    orderBy: { conversionQty: 'asc' },
-                },
-            },
+            include: productInclude,
             orderBy: { code: 'asc' },
         });
     }
@@ -33,11 +50,7 @@ export class ProductRepository {
     async findById(id: string) {
         return prisma.product.findFirst({
             where: { id, deletedAt: null },
-            include: {
-                units: {
-                    orderBy: { conversionQty: 'asc' },
-                },
-            },
+            include: productInclude,
         });
     }
 
@@ -50,7 +63,7 @@ export class ProductRepository {
             select: {
                 id: true,
                 costPrice: true,
-                isProductionItem:true,
+                isProductionItem: true,
             },
         });
     }
@@ -84,6 +97,15 @@ export class ProductRepository {
             },
             ...(data.additionalUnits || []),
         ];
+        const isProd = data.isProductionItem;
+        const recipesToCreate =
+            isProd && Array.isArray(data.recipes) && data.recipes.length > 0
+                ? data.recipes.map((r) => ({
+                      materialId: r.materialId,
+                      quantity: Number(r.quantity),
+                      unit: r.unit.trim(),
+                  }))
+                : [];
 
         return prisma.product.create({
             data: {
@@ -98,12 +120,13 @@ export class ProductRepository {
                         conversionQty: u.conversionQty,
                     })),
                 },
+                ...(recipesToCreate.length > 0 && {
+                    recipes: {
+                        create: recipesToCreate,
+                    },
+                }),
             },
-            include: {
-                units: {
-                    orderBy: { conversionQty: 'asc' },
-                },
-            },
+            include: productInclude,
         });
     }
 
@@ -112,7 +135,7 @@ export class ProductRepository {
             code: string;
             name: string;
             baseUnit: string;
-            isProductionItem?:boolean;
+            isProductionItem?: boolean;
             costPrice: number;
             additionalUnits?: { unitName: string; conversionQty: number }[];
         }[]
@@ -141,9 +164,7 @@ export class ProductRepository {
                             create: unitsData,
                         },
                     },
-                    include: {
-                        units: true,
-                    },
+                    include: productInclude,
                 });
 
                 createdProducts.push(product);
@@ -162,7 +183,10 @@ export class ProductRepository {
                 },
             });
 
-            const effectiveBaseUnit = data.baseUnit ?? current.baseUnit;
+            const effectiveIsProduction =
+                data.isProductionItem !== undefined
+                    ? data.isProductionItem
+                    : current.isProductionItem;
 
             await tx.product.update({
                 where: { id },
@@ -172,7 +196,9 @@ export class ProductRepository {
                     ...(data.costPrice !== undefined && {
                         costPrice: data.costPrice,
                     }),
-                    ...(data.isProductionItem !== undefined && {isProductionItem:data.isProductionItem}),
+                    ...(data.isProductionItem !== undefined && {
+                        isProductionItem: data.isProductionItem,
+                    }),
                 },
             });
 
@@ -231,15 +257,30 @@ export class ProductRepository {
                 }
             }
 
+            if (effectiveIsProduction === false) {
+                await tx.productRecipe.deleteMany({
+                    where: { productId: id },
+                });
+            } else if (data.recipes !== undefined) {
+                await tx.productRecipe.deleteMany({
+                    where: { productId: id },
+                });
+
+                if (data.recipes.length > 0) {
+                    await tx.productRecipe.createMany({
+                        data: data.recipes.map((r) => ({
+                            productId: id,
+                            materialId: r.materialId,
+                            quantity: Number(r.quantity),
+                            unit: r.unit.trim(),
+                        })),
+                    });
+                }
+            }
+
             return tx.product.findUnique({
                 where: { id },
-                include: {
-                    units: {
-                        orderBy: {
-                            conversionQty: 'asc',
-                        },
-                    },
-                },
+                include: productInclude,
             });
         });
     }
@@ -250,6 +291,30 @@ export class ProductRepository {
             data: {
                 deletedAt: new Date(),
             },
+        });
+    }
+
+    async findUnreadCostAlerts() {
+        return prisma.costPriceAlert.findMany({
+            where: { isDismissed: false },
+            include: {
+                product: {
+                    select: {
+                        id: true,
+                        code: true,
+                        name: true,
+                        baseUnit: true,
+                    },
+                },
+            },
+            orderBy: { updatedAt: 'desc' },
+        });
+    }
+
+    async dismissAllCostAlerts() {
+        return prisma.costPriceAlert.updateMany({
+            where: { isDismissed: false },
+            data: { isDismissed: true },
         });
     }
 }

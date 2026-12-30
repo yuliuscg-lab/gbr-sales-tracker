@@ -1,5 +1,11 @@
 import { z } from "zod";
 
+const productRecipeSchema = z.object({
+    materialId: z.string().min(1, "Material wajib dipilih"),
+    quantity: z.coerce.number().positive("Jumlah harus lebih dari 0"),
+    unit: z.string().trim().min(1, "Satuan resep wajib diisi"),
+});
+
 export const createProductSchema = z.object({
     code: z.string().optional(),
     name: z.string().min(4, "Nama minimal 4 karakter!").trim(),
@@ -11,7 +17,8 @@ export const createProductSchema = z.object({
             unitName: z.string().min(1, "Nama unit minimal 1 karakter").trim(),
             conversionQty: z.number().min(2, "Quantity konversi minimal 2"),
         })
-    ).optional()
+    ).optional(),
+    recipes: z.array(productRecipeSchema).optional(),
 });
 
 export const updateProductSchema = z.object({
@@ -24,5 +31,6 @@ export const updateProductSchema = z.object({
             unitName: z.string().min(1, "Nama unit minimal 1 karakter").trim(),
             conversionQty: z.number().min(2, "Quantity konversi minimal 2"),
         })
-    ).optional()
+    ).optional(),
+    recipes: z.array(productRecipeSchema).optional(),
 });

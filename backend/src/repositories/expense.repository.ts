@@ -37,6 +37,11 @@ export class ExpenseRepository {
 
         return prisma.expense.findMany({
             where,
+            include: {
+                material: {
+                    select: { id:true, name:true, purchaseUnit:true, productionUnit:true, lastBuyPrice:true}
+                },
+            },
             orderBy: { expenseDate: 'desc' },
         });
     }
@@ -44,10 +49,15 @@ export class ExpenseRepository {
     async findById(id: string) {
         return prisma.expense.findUnique({
             where: { id },
+            include: {
+                material:{
+                    select: { id:true, name:true, purchaseUnit:true, productionUnit:true, lastBuyPrice:true},
+                },
+            },
         });
     }
 
-    async create(data: CreateExpenseDTO) {
+    async create(data: CreateExpenseDTO,tx?:Prisma.TransactionClient) {
         return prisma.expense.create({
             data: {
                 expenseDate: new Date(data.expenseDate),
@@ -55,11 +65,19 @@ export class ExpenseRepository {
                 category: data.category.trim(),
                 amount: data.amount,
                 note: data.note?.trim() || null,
+                materialId: data.materialId||null,
+                buyQty: data.buyQty ?? null,
+                unitPrice: (data as any).unitPrice ?? null,
+            },
+            include: {
+                material: {
+                    select: {id:true,name:true,purchaseUnit:true, productionUnit:true, lastBuyPrice:true},
+                },
             },
         });
     }
 
-    async update(id: string, data: UpdateExpenseDTO) {
+    async update(id: string, data: UpdateExpenseDTO, tx?:Prisma.TransactionClient) {
         const updateData: Prisma.ExpenseUpdateInput = {};
 
         if (data.expenseDate !== undefined) {
@@ -77,10 +95,20 @@ export class ExpenseRepository {
         if (data.note !== undefined) {
             updateData.note = data.note ? data.note.trim() : null;
         }
+        if (data.materialId!==undefined) {
+            updateData.material = data.materialId ? { connect:{id:data.materialId}} : {disconnect:true};
+        }
+        if (data.buyQty !== undefined) updateData.buyQty = data.buyQty;
+        if ((data as any).unitPrice !== undefined) updateData.unitPrice = (data as any).unitPrice;
 
         return prisma.expense.update({
             where: { id },
             data: updateData,
+            include: {
+                material: {
+                    select: {id:true,name:true,purchaseUnit:true, productionUnit:true, lastBuyPrice:true},
+                },
+            },
         });
     }
 

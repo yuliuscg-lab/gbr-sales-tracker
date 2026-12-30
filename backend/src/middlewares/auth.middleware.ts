@@ -24,7 +24,7 @@ export function authenticate (req:Request, res:Response, next:NextFunction) {
     try {
         const payload = verifyAccessToken(token.toString());
 
-        req.user = {id: payload.userId};
+        req.user = {id: payload.sub as string};
         next();
     }
     catch (err) {

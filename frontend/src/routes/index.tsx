@@ -13,6 +13,7 @@ import { ExpensesPage } from "@/pages/ExpensePage";
 import { CustomerDetailPage } from "@/pages/CustomerDetailPage";
 import { DashboardPage } from "@/pages/DashboardPage";
 import { ProductionPage } from "@/pages/ProductionPage";
+import { MaterialsPage } from "@/pages/MaterialsPage";
 
 export const AppRoutes: React.FC = () => {
     return (
@@ -39,6 +40,7 @@ export const AppRoutes: React.FC = () => {
                         <Route path="/customers/:id" element={<CustomerDetailPage />} />
                         <Route path="/dashboard/summary" element={<DashboardPage/>}/>
                         <Route path="/production" element={<ProductionPage/>}/>
+                        <Route path="/materials" element={<MaterialsPage/>}/>
                     </Route>
                 </Route>
 

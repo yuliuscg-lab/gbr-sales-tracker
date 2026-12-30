@@ -82,7 +82,7 @@ model Order {
 model Product {
   id               String    @id @default(cuid())
   code             String    @unique
-  name             String    @unique
+  name             String
   baseUnit         String
   isProductionItem Boolean   @default(true) @map("is_production_item")
   costPrice        Int       @default(0) @map("cost_price")
@@ -90,8 +90,10 @@ model Product {
   updatedAt        DateTime  @updatedAt @map("updated_at")
   deletedAt        DateTime? @map("deleted_at")
 
-  units      ProductUnit[]
-  orderItems OrderItem[]
+  units           ProductUnit[]
+  recipes         ProductRecipe[]
+  orderItems      OrderItem[]
+  costPriceAlerts CostPriceAlert[]
 
   @@index([code])
   @@index([name])
@@ -144,9 +146,9 @@ model OrderItem {
   quantity         Int
   conversionQty    Int
   baseQty          Int
-  unitPrice        Int    @map("unit_price")
-  costPrice        Int    @default(0) @map("cost_price")
-  subTotal         Int    @map("sub_total")
+  unitPrice        Int     @map("unit_price")
+  costPrice        Int     @default(0) @map("cost_price")
+  subTotal         Int     @map("sub_total")
   isProductionItem Boolean @default(true) @map("is_production_item")
 
   @@index([orderId])
@@ -192,11 +194,18 @@ model Expense {
   type        ExpenseType @default(OPERATIONAL) @map("expense_type")
   category    String
   note        String?
-  createdAt   DateTime    @default(now()) @map("created_at")
-  updatedAt   DateTime    @updatedAt @map("updated_at")
+
+  materialId String?
+  material   Material? @relation(fields: [materialId], references: [id])
+  buyQty     Float?    @map("buy_qty")
+  unitPrice  Int?      @map("unit_price")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([expenseDate])
   @@index([type])
+  @@index([materialId])
   @@map("expenses")
 }
 
@@ -209,6 +218,57 @@ model ProductionCard {
 
   @@index([createdAt])
   @@map("production_cards")
+}
+
+model Material {
+  id               String    @id @default(cuid())
+  name             String    @unique
+  purchaseUnit     String    @default("Pcs") @map("purchase_unit")
+  productionUnit   String    @default("Pcs") @map("production_unit")
+  conversionQty    Float     @default(1) @map("conversion_qty")
+  lastBuyPrice     Int       @default(0) @map("last_buy_price")
+  lastBuyDate      DateTime? @map("last_buy_date")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+
+  expenses Expense[]
+  recipes  ProductRecipe[]
+
+  @@index([name])
+  @@map("materials")
+}
+
+model ProductRecipe {
+  id         String   @id @default(cuid())
+  productId  String   @map("product_id")
+  product    Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  materialId String   @map("material_id")
+  material   Material @relation(fields: [materialId], references: [id], onDelete: Restrict)
+  quantity   Float
+  unit       String
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([productId, materialId])
+  @@index([productId])
+  @@index([materialId])
+  @@map("product_recipes")
+}
+
+model CostPriceAlert {
+  id               String   @id @default(cuid())
+  productId        String   @unique @map("productId")
+  product          Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  oldCostPrice     Int      @map("old_cost_price")
+  newCostPrice     Int      @map("new_cost_price")
+  triggerMaterials String   @map("trigger_materials")
+  isDismissed      Boolean  @default(false) @map("is_dismissed")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  @@index([productId])
+  @@map("cost_price_alerts")
 }
 
 enum OrderStatus {

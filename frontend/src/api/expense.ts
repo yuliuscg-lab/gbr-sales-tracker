@@ -2,6 +2,16 @@ import { api } from './client';
 
 export type ExpenseType = 'OPERATIONAL' | 'MATERIAL';
 
+
+export interface ExpenseMaterialSummary {
+    id: string;
+    name: string;
+    purchaseUnit: string;
+    productionUnit: string;
+    conversionQty: number;
+    lastBuyPrice: number;
+}
+
 export interface ExpenseRecord {
     id: string;
     expenseDate: string;
@@ -9,6 +19,10 @@ export interface ExpenseRecord {
     category: string;
     amount: number;
     note?: string | null;
+    materialId?: string | null;
+    material?: ExpenseMaterialSummary | null;
+    buyQty?:number|null;
+    unitPrice?:number|null;
     createdAt: string;
     updatedAt: string;
 }
@@ -19,6 +33,8 @@ export interface ExpensePayload {
     category: string;
     amount: number;
     note?: string | null;
+    materialId?:string | null;
+    buyQty?:number|null;
 }
 
 export interface ExpenseFilterParams {

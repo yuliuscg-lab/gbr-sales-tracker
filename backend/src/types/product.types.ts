@@ -17,6 +17,7 @@ export interface CreateProductDTO {
     isProductionItem:boolean;
     costPrice?: number;
     additionalUnits?: CreateProductUnitDTO[];
+    recipes?: ProductRecipeDTO[];
 }
 
 export interface UpdateProductDTO {
@@ -25,4 +26,11 @@ export interface UpdateProductDTO {
     isProductionItem?:boolean;
     costPrice?: number;
     additionalUnits?: UpdateProductUnitDTO[];
+    recipes?: ProductRecipeDTO[];
+}
+
+export interface ProductRecipeDTO {
+    materialId: string;
+    quantity: number;
+    unit: string;
 }

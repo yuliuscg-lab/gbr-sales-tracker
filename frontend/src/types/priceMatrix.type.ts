@@ -20,3 +20,15 @@ export interface MatrixUpdatePayload {
         price: number;
     }[];
 }
+
+export interface AffectedCustomerSummary {
+    customerId: string;
+    customerName: string;
+    count: number;
+}
+
+export interface UnderCostSummary {
+    hasUnderCost: boolean;
+    totalUnderCostItems: number;
+    affectedCustomers: AffectedCustomerSummary[];
+}
