@@ -78,6 +78,24 @@ export class ProductService {
             );
         }
 
+        // 1b. Validasi duplikasi terhadap produk aktif yang sudah ada di database
+        const existingProducts =
+            await productRepository.findExistingNames(names);
+        if (existingProducts.length > 0) {
+            const duplicateList = existingProducts
+                .slice(0, 5)
+                .map((p) => p.name)
+                .join(', ');
+            const extra =
+                existingProducts.length > 5
+                    ? ` (+${existingProducts.length - 5} lainnya)`
+                    : '';
+            throw new AppError(
+                `Produk sudah terdaftar di database: ${duplicateList}${extra}`,
+                409
+            );
+        }
+
         // 2. Ambil prefix sequence kode produk terakhir sekaligus
         const baseCode = await generateProductCode(); // Misal: GBR0045
         const prefix = baseCode.slice(0, 3);
