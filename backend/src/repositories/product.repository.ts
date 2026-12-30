@@ -80,6 +80,24 @@ export class ProductRepository {
         });
     }
 
+    async findExistingNames(names: string[]) {
+        if (names.length === 0) return [];
+        return prisma.product.findMany({
+            where: {
+                deletedAt: null,
+                OR: names.map((name) => ({
+                    name: {
+                        equals: name,
+                        mode: 'insensitive',
+                    },
+                })),
+            },
+            select: {
+                name: true,
+            },
+        });
+    }
+
     async findByCode(code: string) {
         return prisma.product.findFirst({
             where: {
@@ -140,38 +158,61 @@ export class ProductRepository {
             additionalUnits?: { unitName: string; conversionQty: number }[];
         }[]
     ) {
-        return prisma.$transaction(async (tx) => {
-            const createdProducts = [];
-
-            for (const item of items) {
-                // Susun unit bawaan (factor = 1) dan unit tambahan
-                const unitsData = [
-                    {
-                        unitName: item.baseUnit,
-                        conversionQty: 1,
-                    },
-                    ...(item.additionalUnits || []),
-                ];
-
-                const product = await tx.product.create({
-                    data: {
+        return prisma.$transaction(
+            async (tx) => {
+                const createdProducts = await tx.product.createManyAndReturn({
+                    data: items.map((item) => ({
                         code: item.code,
                         name: item.name,
                         baseUnit: item.baseUnit,
-                        isProductionItem: item.isProductionItem,
+                        isProductionItem: item.isProductionItem ?? true,
                         costPrice: item.costPrice,
-                        units: {
-                            create: unitsData,
-                        },
-                    },
-                    include: productInclude,
+                    })),
                 });
 
-                createdProducts.push(product);
-            }
+                const itemByCode = new Map(
+                    items.map((item) => [item.code, item])
+                );
+                const unitsToCreate: {
+                    productId: string;
+                    unitName: string;
+                    conversionQty: number;
+                }[] = [];
 
-            return createdProducts;
-        });
+                for (const product of createdProducts) {
+                    const item = itemByCode.get(product.code);
+                    if (!item) continue;
+
+                    unitsToCreate.push({
+                        productId: product.id,
+                        unitName: item.baseUnit,
+                        conversionQty: 1,
+                    });
+
+                    if (item.additionalUnits?.length) {
+                        for (const u of item.additionalUnits) {
+                            unitsToCreate.push({
+                                productId: product.id,
+                                unitName: u.unitName,
+                                conversionQty: u.conversionQty,
+                            });
+                        }
+                    }
+                }
+
+                if (unitsToCreate.length > 0) {
+                    await tx.productUnit.createMany({
+                        data: unitsToCreate,
+                    });
+                }
+
+                return createdProducts;
+            },
+            {
+                maxWait: 10000,
+                timeout: 30000,
+            }
+        );
     }
 
     async update(id: string, data: UpdateProductDTO) {

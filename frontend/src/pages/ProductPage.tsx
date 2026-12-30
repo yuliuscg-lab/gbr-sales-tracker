@@ -123,8 +123,12 @@ export const ProductsPage: React.FC = () => {
             showToast(`${res.length} produk berhasil didaftarkan secara massal`);
             setIsMassUploadOpen(false);
         },
-        onError: () => {
-            alert('Terjadi kesalahan saat memproses pendaftaran massal produk.');
+        onError: (err: unknown) => {
+            if (err instanceof AxiosError && err.response?.data?.message) {
+                alert(err.response.data.message);
+            } else {
+                alert('Terjadi kesalahan saat memproses pendaftaran massal produk.');
+            }
         },
     });
 
