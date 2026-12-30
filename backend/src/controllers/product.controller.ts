@@ -18,7 +18,15 @@ export class ProductController {
     }
 
     async create(req: Request, res: Response) {
-        const { code, name, baseUnit, costPrice, isProductionItem, additionalUnits } = req.body;
+        const {
+            code,
+            name,
+            baseUnit,
+            costPrice,
+            isProductionItem,
+            additionalUnits,
+            recipes,
+        } = req.body;
 
         const newProduct = await productService.createProduct({
             code,
@@ -27,6 +35,7 @@ export class ProductController {
             isProductionItem,
             costPrice: costPrice !== undefined ? Number(costPrice) : 0, // <-- Konversi number
             additionalUnits,
+            recipes,
         });
 
         return success(res, 201, 'Produk berhasil ditambahkan', newProduct);
@@ -54,7 +63,14 @@ export class ProductController {
 
     async update(req: Request, res: Response) {
         const { id } = req.params;
-        const { name, baseUnit, costPrice, isProductionItem, additionalUnits } = req.body;
+        const {
+            name,
+            baseUnit,
+            costPrice,
+            isProductionItem,
+            additionalUnits,
+            recipes,
+        } = req.body;
 
         const updatedProduct = await productService.updateProduct(
             id.toString(),
@@ -65,6 +81,7 @@ export class ProductController {
                 costPrice:
                     costPrice !== undefined ? Number(costPrice) : undefined, // <-- Konversi number jika ada
                 additionalUnits,
+                recipes,
             }
         );
 
@@ -76,6 +93,27 @@ export class ProductController {
         await productService.deleteProduct(id.toString());
         return success(res, 200, 'Produk berhasil dihapus');
     }
+
+    async getCostAlerts(req: Request, res: Response) {
+        const alerts = await productService.getUnreadCostAlerts();
+        return success(
+            res,
+            200,
+            'Berhasil memuat notifikasi perubahan HPP',
+            alerts
+        );
+    }
+
+    async dismissCostAlerts(req: Request, res: Response) {
+        const result = await productService.dismissCostAlerts();
+        return success(
+            res,
+            200,
+            'Notifikasi perubahan HPP telah dikonfirmasi',
+            result
+        );
+    }
+
 }
 
 export const productController = new ProductController();

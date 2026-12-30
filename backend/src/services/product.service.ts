@@ -1,6 +1,10 @@
 import { AppError } from '../errors/AppError';
 import { productRepository } from '../repositories/product.repository';
-import { CreateProductDTO, UpdateProductDTO } from '../types/product.types';
+import {
+    CreateProductDTO,
+    ProductRecipeDTO,
+    UpdateProductDTO,
+} from '../types/product.types';
 import { generateProductCode } from '../utils/generateProductCode';
 
 export class ProductService {
@@ -23,7 +27,10 @@ export class ProductService {
         if (!trimmedName) throw new AppError('Nama produk wajib diisi', 400);
         if (!trimmedBaseUnit)
             throw new AppError('Satuan dasar (base unit) wajib diisi', 400);
-
+        const isProductionItem =
+            typeof data.isProductionItem === 'boolean'
+                ? data.isProductionItem
+                : true;
         const costPrice = Number(data.costPrice ?? 0);
         if (isNaN(costPrice) || costPrice < 0) {
             throw new AppError('HPP (Harga Modal) tidak boleh negatif', 400);
@@ -42,6 +49,10 @@ export class ProductService {
             throw new AppError('Nama produk sudah terdaftar', 409);
         }
 
+        const cleanRecipes = isProductionItem
+            ? this.sanitizeRecipes(data.recipes)
+            : [];
+
         return productRepository.create({
             code,
             name: trimmedName,
@@ -49,6 +60,7 @@ export class ProductService {
             isProductionItem: Boolean(data.isProductionItem),
             costPrice,
             additionalUnits: data.additionalUnits,
+            recipes: cleanRecipes,
         });
     }
 
@@ -76,7 +88,10 @@ export class ProductService {
             code: `${prefix}${String(startSeq + idx).padStart(4, '0')}`,
             name: item.name.trim(),
             baseUnit: item.baseUnit.trim(),
-            isProductionItem: typeof item.isProductionItem === "boolean" ? item.isProductionItem : true,
+            isProductionItem:
+                typeof item.isProductionItem === 'boolean'
+                    ? item.isProductionItem
+                    : true,
             costPrice: Math.max(0, Number(item.costPrice || 0)),
             additionalUnits: item.additionalUnits || [],
         }));
@@ -133,6 +148,10 @@ export class ProductService {
             updatePayload.isProductionItem = Boolean(data.isProductionItem);
         }
 
+        if (data.recipes !== undefined) {
+            updatePayload.recipes = this.sanitizeRecipes(data.recipes);
+        }
+
         return productRepository.update(id, updatePayload);
     }
 
@@ -142,6 +161,53 @@ export class ProductService {
             throw new AppError('Product tidak ditemukan', 404);
         }
         return productRepository.delete(id);
+    }
+
+    private sanitizeRecipes(recipes?: ProductRecipeDTO[]): ProductRecipeDTO[] {
+        if (!Array.isArray(recipes)) return [];
+        const seen = new Set<string>();
+        const clean: ProductRecipeDTO[] = [];
+
+        for (const r of recipes) {
+            if (!r.materialId) continue;
+
+            const qty = Number(r.quantity);
+            if (isNaN(qty) || qty <= 0) {
+                throw new AppError(
+                    'Takaran bahan pada resep harus lebih dari 0',
+                    400
+                );
+            }
+
+            if (!r.unit?.trim()) {
+                throw new AppError('Satuan bahan pada resep wajib diisi', 400);
+            }
+
+            if (seen.has(r.materialId)) {
+                throw new AppError(
+                    'Material yang sama tidak boleh duplikat dalam 1 resep',
+                    400
+                );
+            }
+
+            seen.add(r.materialId);
+            clean.push({
+                materialId: r.materialId,
+                quantity: qty,
+                unit: r.unit.trim(),
+            });
+        }
+
+        return clean;
+    }
+
+    async getUnreadCostAlerts() {
+        return productRepository.findUnreadCostAlerts();
+    }
+
+    async dismissCostAlerts() {
+        await productRepository.dismissAllCostAlerts();
+        return { dismissed: true };
     }
 }
 

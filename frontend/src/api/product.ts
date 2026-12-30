@@ -1,6 +1,6 @@
 import { api } from './client';
 import { ProductFormData } from '../validation/product.validation';
-import { Product } from '@/types/product.type';
+import { CostPriceAlertItem, Product } from '@/types/product.type';
 
 export const productApi = {
     async getAll(search?: string): Promise<Product[]> {
@@ -21,7 +21,9 @@ export const productApi = {
     },
 
     async createMany(data: ProductFormData[]): Promise<Product[]> {
-        const res = await api.post<{ success: boolean; data: Product[] }>('/products/mass-upload', { products: data });
+        const res = await api.post<{ success: boolean; data: Product[] }>('/products/mass-upload', {
+            products: data,
+        });
         return res.data.data;
     },
 
@@ -33,5 +35,17 @@ export const productApi = {
     async delete(id: string): Promise<{ success: boolean; message: string }> {
         const res = await api.delete<{ success: boolean; message: string }>(`/products/${id}`);
         return res.data;
+    },
+
+    async getCostAlerts(): Promise<CostPriceAlertItem[]> {
+        const res = await api.get<{ success: boolean; data: CostPriceAlertItem[] }>('/products/cost-alerts');
+        return res.data.data;
+    },
+
+    async dismissCostAlerts(): Promise<{ dismissed: boolean }> {
+        const res = await api.post<{ success: boolean; data: { dismissed: boolean } }>(
+            '/products/cost-alerts/dismiss'
+        );
+        return res.data.data;
     },
 };

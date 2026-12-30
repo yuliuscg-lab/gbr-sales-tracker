@@ -40,6 +40,16 @@ export class PriceMatrixController {
             "Matrix harga berhasil diperbarui"
         );
     }
+    
+    async getUnderCostSummary(req: Request, res: Response) {
+        const summary = await priceMatrixService.getUnderCostSummary();
+        return success(
+            res,
+            200,
+            'Berhasil memuat ringkasan harga di bawah HPP',
+            summary
+        );
+    }
 }
 
 export const priceMatrixController = new PriceMatrixController();

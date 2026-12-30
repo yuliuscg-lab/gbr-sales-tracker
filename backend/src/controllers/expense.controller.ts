@@ -35,7 +35,7 @@ export class ExpenseController {
     }
 
     async create(req: Request, res: Response) {
-        const { expenseDate, type, category, amount, note } = req.body;
+        const { expenseDate, type, category, amount, materialId, note, buyQty } = req.body;
 
         const newExpense = await expenseService.createExpense({
             expenseDate,
@@ -43,6 +43,8 @@ export class ExpenseController {
             category,
             amount: Number(amount),
             note,
+            materialId,
+            buyQty
         });
 
         return success(res, 201, 'Pengeluaran berhasil dicatat', newExpense);
@@ -50,7 +52,7 @@ export class ExpenseController {
 
     async update(req: Request, res: Response) {
         const { id } = req.params;
-        const { expenseDate, type, category, amount, note } = req.body;
+        const { expenseDate, type, category, amount, note, materialId, buyQty } = req.body;
 
         const updatedExpense = await expenseService.updateExpense(id.toString(), {
             expenseDate,
@@ -58,6 +60,8 @@ export class ExpenseController {
             category,
             amount: amount !== undefined ? Number(amount) : undefined,
             note,
+            materialId,
+            buyQty,
         });
 
         return success(

@@ -1,11 +1,13 @@
 import { CookieOptions } from "express";
 import { env } from "../config/env";
 
+const isProd = env.NODE_ENV === "production";
+
 export const refreshCookieOptions: CookieOptions = {
     httpOnly: true,
-    secure: true,
-    domain: process.env.NODE_ENV === "production" ? ".gembirapancing.com" : undefined,
-    sameSite: "none",
+    secure: isProd,
+    domain: isProd? ".gembirapancing.com" : undefined,
+    sameSite: isProd ? "none" : "lax",
     path: "/api/auth",
     maxAge: 1 * 24 * 60 * 60 * 1000,
 };

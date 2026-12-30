@@ -1,4 +1,5 @@
 import { ErrorRequestHandler, NextFunction, Request, Response } from "express";
+import { Prisma } from "@prisma/client";
 import { AppError } from "../errors/AppError";
 import { failure } from "../utils/response";
 import { ZodError } from "zod";
@@ -48,6 +49,19 @@ export const errorHandler: ErrorRequestHandler = (
             err.message,
             err.details
         );
+    }
+
+    if (err instanceof Prisma.PrismaClientKnownRequestError) {
+        if (err.code === "P2002") {
+            const target = Array.isArray(err.meta?.target)
+                ? err.meta.target.join(", ")
+                : String(err.meta?.target ?? "data");
+            return failure(
+                res,
+                409,
+                `Data sudah terdaftar (${target} duplikat)`
+            );
+        }
     }
 
     console.error(err);

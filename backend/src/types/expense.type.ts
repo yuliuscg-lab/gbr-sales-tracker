@@ -6,6 +6,8 @@ export interface CreateExpenseDTO {
     category: string;
     amount: number;
     note?: string | null;
+    materialId?:string|null;
+    buyQty?:number|null;
 }
 
 export interface UpdateExpenseDTO {
@@ -14,6 +16,8 @@ export interface UpdateExpenseDTO {
     category?: string;
     amount?: number;
     note?: string | null;
+    materialId?:string|null;
+    buyQty?:number|null;
 }
 
 export interface ExpenseFilterDTO {

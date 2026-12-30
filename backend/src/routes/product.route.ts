@@ -9,9 +9,11 @@ const router = Router();
 router.use(authenticate);
 router.post("/mass-upload", productController.massUpload);
 router.get("/", productController.getAll);
+router.get("/cost-alerts", productController.getCostAlerts);
 router.get("/:id", productController.getById);
 router.post("/", validate(createProductSchema), productController.create);
 router.put("/:id", validate(updateProductSchema), productController.update);
 router.delete("/:id", productController.delete);
+router.post("/cost-alerts/dismiss", productController.dismissCostAlerts);
 
 export default router;

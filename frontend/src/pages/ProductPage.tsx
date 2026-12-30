@@ -1,7 +1,18 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
-import { Package, Plus, Edit2, Trash2, Loader2, Tag, UploadCloud } from 'lucide-react';
+import {
+    Package,
+    Plus,
+    Edit2,
+    Trash2,
+    Loader2,
+    Tag,
+    UploadCloud,
+    AlertTriangle,
+    ArrowRight,
+    X,
+} from 'lucide-react';
 import { productApi } from '../api/product';
 import { ProductFormData } from '../validation/product.validation';
 import { Product } from '../types/product.type';
@@ -26,6 +37,9 @@ export const ProductsPage: React.FC = () => {
     const [serverError, setServerError] = useState<string | null>(null);
     const [toastMessage, setToastMessage] = useState<string | null>(null);
 
+    // State kontrol modal notifikasi perubahan HPP
+    const [isCostAlertOpen, setIsCostAlertOpen] = useState(false);
+
     useEffect(() => {
         const handler = setTimeout(() => {
             setDebouncedSearch(search);
@@ -44,7 +58,37 @@ export const ProductsPage: React.FC = () => {
         queryFn: () => productApi.getAll(debouncedSearch),
     });
 
-    // 2. Mutasi Simpan Single Produk
+    // 2. Fetch Notifikasi Perubahan HPP yang belum dibaca
+    const { data: costAlerts = [] } = useQuery({
+        queryKey: ['product-cost-alerts'],
+        queryFn: () => productApi.getCostAlerts(),
+    });
+
+    // Otomatis buka modal 1x saat halaman Products dibuka jika ada perubahan HPP baru
+    useEffect(() => {
+        if (costAlerts.length > 0) {
+            setIsCostAlertOpen(true);
+        }
+    }, [costAlerts.length]);
+
+    // Mutasi Dismiss Notifikasi HPP (klik OK atau Close X)
+    const dismissAlertsMutation = useMutation({
+        mutationFn: () => productApi.dismissCostAlerts(),
+        onSuccess: () => {
+            setIsCostAlertOpen(false);
+            queryClient.invalidateQueries({ queryKey: ['product-cost-alerts'] });
+        },
+        onError: () => {
+            setIsCostAlertOpen(false);
+        },
+    });
+
+    const handleCloseCostAlert = () => {
+        if (dismissAlertsMutation.isPending) return;
+        dismissAlertsMutation.mutate();
+    };
+
+    // 3. Mutasi Simpan Single Produk
     const saveMutation = useMutation({
         mutationFn: async (formData: ProductFormData) => {
             if (selectedProduct) {
@@ -54,6 +98,7 @@ export const ProductsPage: React.FC = () => {
         },
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['products'] });
+            queryClient.invalidateQueries({ queryKey: ['price-matrix-under-cost'] });
             showToast(
                 selectedProduct
                     ? 'Data produk berhasil diperbarui'
@@ -70,7 +115,7 @@ export const ProductsPage: React.FC = () => {
         },
     });
 
-    // 3. Mutasi Mass Upload Produk
+    // 4. Mutasi Mass Upload Produk
     const massUploadMutation = useMutation({
         mutationFn: async (items: ProductFormData[]) => productApi.createMany(items),
         onSuccess: (res) => {
@@ -83,11 +128,12 @@ export const ProductsPage: React.FC = () => {
         },
     });
 
-    // 4. Mutasi Hapus
+    // 5. Mutasi Hapus
     const deleteMutation = useMutation({
         mutationFn: (id: string) => productApi.delete(id),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ['products'] });
+            queryClient.invalidateQueries({ queryKey: ['price-matrix-under-cost'] });
             showToast('Produk berhasil dihapus');
         },
         onError: (err: unknown) => {
@@ -129,6 +175,13 @@ export const ProductsPage: React.FC = () => {
             });
         }
     };
+
+    const formatIDR = (val?: number) =>
+        Number(val || 0).toLocaleString('id-ID', {
+            style: 'currency',
+            currency: 'IDR',
+            maximumFractionDigits: 0,
+        });
 
     return (
         <div className="space-y-6">
@@ -247,11 +300,7 @@ export const ProductsPage: React.FC = () => {
                                                 </div>
                                             </td>
                                             <td className="px-5 py-3.5 text-left font-semibold text-slate-800">
-                                                {Number(prod.costPrice || 0).toLocaleString('id-ID', {
-                                                    style: 'currency',
-                                                    currency: 'IDR',
-                                                    maximumFractionDigits: 0,
-                                                })}
+                                                {formatIDR(prod.costPrice)}
                                             </td>
                                             <td className="px-6 py-4 text-right">
                                                 <div className="flex items-center justify-end gap-1.5">
@@ -283,14 +332,121 @@ export const ProductsPage: React.FC = () => {
                 </div>
             </div>
 
+            {/* Modal Informasi Perubahan HPP Otomatis */}
+            {isCostAlertOpen && costAlerts.length > 0 && (
+                <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+                    <div
+                        className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity"
+                        onClick={handleCloseCostAlert}
+                    />
+                    <div className="relative w-full max-w-lg rounded-2xl bg-white p-6 shadow-2xl animate-in fade-in zoom-in-95 max-h-[85vh] flex flex-col">
+                        <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+                            <div className="flex items-center gap-2.5">
+                                <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-100 text-amber-600">
+                                    <AlertTriangle size={20} />
+                                </div>
+                                <div>
+                                    <h3 className="text-base font-bold text-slate-800">
+                                        Perubahan HPP Otomatis
+                                    </h3>
+                                    <p className="text-[11px] text-slate-500">
+                                        HPP produk berikut diperbarui karena perubahan harga material
+                                    </p>
+                                </div>
+                            </div>
+                            <button
+                                type="button"
+                                onClick={handleCloseCostAlert}
+                                disabled={dismissAlertsMutation.isPending}
+                                className="cursor-pointer rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-600"
+                            >
+                                <X size={18} />
+                            </button>
+                        </div>
+
+                        <div className="mt-4 flex-1 overflow-y-auto space-y-2.5 pr-1">
+                            {costAlerts.map((alert) => {
+                                const isIncrease = alert.newCostPrice > alert.oldCostPrice;
+                                return (
+                                    <div
+                                        key={alert.id}
+                                        className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 text-xs"
+                                    >
+                                        <div className="flex items-start justify-between gap-2">
+                                            <div>
+                                                <div className="font-bold text-slate-800">
+                                                    {alert.product.name}
+                                                </div>
+                                                <div className="font-mono text-[11px] text-blue-600">
+                                                    {alert.product.code}
+                                                </div>
+                                            </div>
+                                            <span
+                                                className={`rounded-md px-2 py-0.5 text-[10px] font-bold ${
+                                                    isIncrease
+                                                        ? 'bg-rose-100 text-rose-700'
+                                                        : 'bg-emerald-100 text-emerald-700'
+                                                }`}
+                                            >
+                                                {isIncrease ? 'NAIK' : 'TURUN'}
+                                            </span>
+                                        </div>
+
+                                        <div className="mt-2 flex items-center gap-2 text-xs">
+                                            <span className="font-medium text-slate-500 line-through">
+                                                {formatIDR(alert.oldCostPrice)}
+                                            </span>
+                                            <ArrowRight size={13} className="text-slate-400" />
+                                            <span className="font-bold text-slate-900">
+                                                {formatIDR(alert.newCostPrice)}
+                                            </span>
+                                            <span className="text-[11px] text-slate-400">
+                                                / {alert.product.baseUnit}
+                                            </span>
+                                        </div>
+
+                                        <div className="mt-1.5 text-[11px] text-slate-500">
+                                            Material pemicu:{' '}
+                                            <strong className="text-slate-700">
+                                                {alert.triggerMaterials}
+                                            </strong>
+                                        </div>
+                                    </div>
+                                );
+                            })}
+                        </div>
+
+                        <div className="mt-5 flex items-center justify-end border-t border-slate-100 pt-4">
+                            <button
+                                type="button"
+                                onClick={handleCloseCostAlert}
+                                disabled={dismissAlertsMutation.isPending}
+                                className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-blue-600 px-5 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 transition-colors disabled:opacity-50"
+                            >
+                                {dismissAlertsMutation.isPending && (
+                                    <Loader2 size={13} className="animate-spin" />
+                                )}
+                                <span>OK</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            )}
+
             {/* Modal Tambah/Edit Tunggal */}
-            <ProductModal
-                isOpen={isModalOpen}
-                onClose={() => setIsModalOpen(false)}
-                onSubmit={handleFormSubmit}
-                initialData={selectedProduct}
-                serverError={serverError}
-            />
+            {isModalOpen && (
+                <ProductModal
+                    key={selectedProduct?.id ?? 'create'}
+                    isOpen={isModalOpen}
+                    onClose={() => {
+                        setIsModalOpen(false);
+                        setSelectedProduct(null);
+                    }}
+                    onSubmit={handleFormSubmit}
+                    initialData={selectedProduct}
+                    serverError={serverError}
+                />
+            )}
 
             {/* Modal Mass Upload Excel */}
             <MassUploadModal

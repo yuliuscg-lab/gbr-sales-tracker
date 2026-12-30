@@ -38,7 +38,6 @@ const TYPE_OPTIONS: { label: string; value: ExpenseType }[] = [
     { label: 'Material/Stock', value: 'MATERIAL' },
 ];
 
-// Daftar kategori standar
 export const OPERATIONAL_CATEGORIES = [
     'Gaji / Upah',
     'Utilitas (Listrik, Air, Internet)',
@@ -50,9 +49,10 @@ export const OPERATIONAL_CATEGORIES = [
 ];
 
 export const MATERIAL_CATEGORIES = [
-    'Kulakan Bahan Umpan',
-    'Kulakan Alat Pancing',
-    'Packaging / Dus / Botol',
+    'Bahan Umpan / Bandul',
+    'Alat Pancing / Aksesoris',
+    'Essen / Minyak Ikan',
+    'Plastik / Stiker',
     'Lainnya',
 ];
 
@@ -104,16 +104,24 @@ export const ExpensesPage: React.FC = () => {
         queryFn: () => expenseApi.getAll(),
     });
 
+    const invalidateRelatedQueries = () => {
+        queryClient.invalidateQueries({ queryKey: ['expenses'] });
+        queryClient.invalidateQueries({ queryKey: ['materials'] });
+        queryClient.invalidateQueries({ queryKey: ['products'] });
+        queryClient.invalidateQueries({ queryKey: ['product-cost-alerts'] });
+        queryClient.invalidateQueries({ queryKey: ['price-matrix-under-cost'] });
+    };
+
     // 2. Mutations
     const createMutation = useMutation({
         mutationFn: (payload: ExpensePayload) => expenseApi.create(payload),
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['expenses'] }),
+        onSuccess: invalidateRelatedQueries,
     });
 
     const updateMutation = useMutation({
         mutationFn: ({ id, payload }: { id: string; payload: ExpensePayload }) =>
             expenseApi.update(id, payload),
-        onSuccess: () => queryClient.invalidateQueries({ queryKey: ['expenses'] }),
+        onSuccess: invalidateRelatedQueries,
     });
 
     const deleteMutation = useMutation({
@@ -193,7 +201,8 @@ export const ExpensesPage: React.FC = () => {
             result = result.filter(
                 (item) =>
                     item.category.toLowerCase().includes(q) ||
-                    (item.note && item.note.toLowerCase().includes(q))
+                    (item.note && item.note.toLowerCase().includes(q)) ||
+                    (item.material?.name && item.material.name.toLowerCase().includes(q))
             );
         }
 
@@ -340,7 +349,6 @@ export const ExpensesPage: React.FC = () => {
 
             {/* 2. Kartu Ringkasan Metrik (Kompak di Mobile View) */}
             <div className="grid shrink-0 grid-cols-3 gap-2 sm:gap-3">
-                {/* 1. Operational Expenses */}
                 <div className="rounded-xl sm:rounded-2xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-xs">
                     <div className="flex items-center justify-between text-[11px] sm:text-xs md:text-sm font-semibold text-slate-500">
                         <span className="truncate">Operational</span>
@@ -351,7 +359,6 @@ export const ExpensesPage: React.FC = () => {
                     </div>
                 </div>
 
-                {/* 2. Material/Stock Purchases */}
                 <div className="rounded-xl sm:rounded-2xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-xs">
                     <div className="flex items-center justify-between text-[11px] sm:text-xs md:text-sm font-semibold text-slate-500">
                         <span className="truncate">Material/Stock</span>
@@ -362,7 +369,6 @@ export const ExpensesPage: React.FC = () => {
                     </div>
                 </div>
 
-                {/* 3. Total Expenses */}
                 <div className="rounded-xl sm:rounded-2xl border border-slate-200 bg-white p-2.5 sm:p-4 shadow-xs">
                     <div className="flex items-center justify-between text-[11px] sm:text-xs md:text-sm font-semibold text-slate-500">
                         <span className="truncate">Total Expenses</span>
@@ -384,7 +390,7 @@ export const ExpensesPage: React.FC = () => {
                         type="text"
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Search category or expense notes..."
+                        placeholder="Search category, material, or expense notes..."
                         className="w-full max-w-md rounded-xl border border-slate-200 bg-white py-2.5 pl-10 pr-4 text-xs md:text-sm text-slate-800 placeholder:text-slate-400 shadow-xs focus:border-blue-600 focus:outline-none focus:ring-2 focus:ring-blue-100"
                     />
                 </div>
@@ -431,6 +437,7 @@ export const ExpensesPage: React.FC = () => {
                                 <th className="px-5 py-3.5">Date</th>
                                 <th className="px-5 py-3.5">Type</th>
                                 <th className="px-5 py-3.5">Category</th>
+                                <th className="px-5 py-3.5">Material Name</th>
                                 <th className="px-5 py-3.5">Notes</th>
                                 <th className="px-5 py-3.5 text-right">Amount</th>
                                 <th className="px-5 py-3.5 text-center w-24">Actions</th>
@@ -478,17 +485,20 @@ export const ExpensesPage: React.FC = () => {
                                         </td>
                                         <td className="px-5 py-3.5 font-semibold text-slate-800">
                                             <div className="flex items-center gap-1.5">
-                                                <Tag size={13} className="text-slate-400" />
+                                                <Tag size={13} className="text-slate-400 shrink-0" />
                                                 <span>{item.category}</span>
                                             </div>
+                                        </td>
+                                        <td className="px-5 py-3.5 font-semibold text-slate-800">
+                                            {item.material?.name} - {item.buyQty} {item.material?.purchaseUnit}      
                                         </td>
                                         <td className="px-5 py-3.5 text-slate-500 max-w-xs truncate">
                                             {item.note || '-'}
                                         </td>
                                         <td className="px-5 py-3.5 text-right whitespace-nowrap">
-                                            <span className="font-bold text-slate-900">
+                                            <div className="font-bold text-slate-900">
                                                 {formatIDR(item.amount)}
-                                            </span>
+                                            </div>
                                         </td>
                                         <td className="px-5 py-3.5 text-center whitespace-nowrap">
                                             <div className="flex items-center justify-center gap-1">
@@ -582,7 +592,6 @@ export const ExpensesPage: React.FC = () => {
                                                 }`}
                                             >
                                                 <span>{item.label}</span>
-                                                {isSelected && <Check size={14} className="text-blue-600" />}
                                             </button>
                                         );
                                     })}
