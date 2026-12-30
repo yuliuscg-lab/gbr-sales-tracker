@@ -14,7 +14,6 @@ import {
     ReceiptText,
     SlidersHorizontal,
     X,
-    Check,
 } from 'lucide-react';
 import { expenseApi, ExpenseRecord, ExpensePayload, ExpenseType } from '../api/expense';
 import { ExpenseModal } from '../components/expenses/ExpenseModal';

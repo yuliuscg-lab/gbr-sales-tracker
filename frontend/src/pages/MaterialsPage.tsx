@@ -332,9 +332,6 @@ export const MaterialsPage: React.FC = () => {
                                     const isEdited = serverVal !== currentVal;
                                     const numericDisplay =
                                         parseInt(currentVal, 10) || 0;
-                                    const convQty = Number(item.conversionQty) || 1;
-                                    const perProdCost =
-                                        convQty > 0 ? numericDisplay / convQty : 0;
 
                                     return (
                                         <tr
