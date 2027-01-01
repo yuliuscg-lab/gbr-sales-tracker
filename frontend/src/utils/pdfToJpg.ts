@@ -5,7 +5,7 @@ import type { jsPDF } from 'jspdf';
 pdfjsLib.GlobalWorkerOptions.workerSrc = `https://unpkg.com/pdfjs-dist@${pdfjsLib.version}/build/pdf.worker.min.mjs`;
 
 /**
- * Mengonversi halaman pertama dokumen jsPDF menjadi file gambar JPG beresolusi tinggi
+ * Mengonversi seluruh halaman dokumen jsPDF menjadi satu file gambar JPG beresolusi tinggi
  */
 export const downloadPdfAsJpg = async (doc: jsPDF, fileName: string) => {
     try {
@@ -16,17 +16,35 @@ export const downloadPdfAsJpg = async (doc: jsPDF, fileName: string) => {
         const loadingTask = pdfjsLib.getDocument({ data: pdfData });
         const pdf = await loadingTask.promise;
 
-        // 3. Ambil halaman pertama
-        const page = await pdf.getPage(1);
+        // 3. Ambil seluruh halaman dan hitung total ukuran canvas
+        const pages = [];
+        for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+            pages.push(await pdf.getPage(pageNum));
+        }
 
-        // Skala 2.5 agar teks dan angka tajam saat dizoom di WhatsApp
-        const viewport = page.getViewport({ scale: 2.5 });
+        // Skala 2.5 agar teks dan angka tajam saat dizoom di WhatsApp,
+        // namun dibatasi agar total tinggi canvas tetap aman di semua browser
+        const MAX_CANVAS_HEIGHT = 14000;
+        const baseViewports = pages.map((p) => p.getViewport({ scale: 1 }));
+        const totalBaseHeight = baseViewports.reduce(
+            (sum, vp) => sum + vp.height,
+            0
+        );
+        const scale = Math.min(2.5, MAX_CANVAS_HEIGHT / Math.max(1, totalBaseHeight));
 
-        // 4. Siapkan Canvas di memori
+        const scaledViewports = pages.map((p) => p.getViewport({ scale }));
+        const canvasWidth = Math.ceil(
+            Math.max(...scaledViewports.map((vp) => vp.width))
+        );
+        const canvasHeight = Math.ceil(
+            scaledViewports.reduce((sum, vp) => sum + vp.height, 0)
+        );
+
+        // 4. Siapkan Canvas gabungan di memori
         const canvas = document.createElement('canvas');
         const context = canvas.getContext('2d');
-        canvas.height = viewport.height;
-        canvas.width = viewport.width;
+        canvas.width = canvasWidth;
+        canvas.height = canvasHeight;
 
         if (!context) {
             throw new Error('Gagal menginisialisasi canvas context');
@@ -36,12 +54,33 @@ export const downloadPdfAsJpg = async (doc: jsPDF, fileName: string) => {
         context.fillStyle = '#ffffff';
         context.fillRect(0, 0, canvas.width, canvas.height);
 
-        // 5. Render halaman PDF ke canvas
-        await page.render({
-            canvasContext: context,
-            canvas,
-            viewport,
-        }).promise;
+        // 5. Render setiap halaman PDF secara berurutan ke bawah
+        let currentY = 0;
+        for (let i = 0; i < pages.length; i++) {
+            const page = pages[i];
+            const viewport = scaledViewports[i];
+
+            const pageCanvas = document.createElement('canvas');
+            const pageContext = pageCanvas.getContext('2d');
+            pageCanvas.width = Math.ceil(viewport.width);
+            pageCanvas.height = Math.ceil(viewport.height);
+
+            if (!pageContext) {
+                throw new Error('Gagal menginisialisasi page canvas context');
+            }
+
+            pageContext.fillStyle = '#ffffff';
+            pageContext.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+
+            await page.render({
+                canvasContext: pageContext,
+                canvas: pageCanvas,
+                viewport,
+            }).promise;
+
+            context.drawImage(pageCanvas, 0, currentY);
+            currentY += pageCanvas.height;
+        }
 
         // 6. Konversi canvas ke format JPEG (kualitas 0.92)
         const jpgUrl = canvas.toDataURL('image/jpeg', 0.92);

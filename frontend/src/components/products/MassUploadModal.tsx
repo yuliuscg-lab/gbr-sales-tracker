@@ -71,90 +71,93 @@ export const MassUploadModal: React.FC<MassUploadModalProps> = ({
         return true;
     };
 
-    // 2. Parse File Excel
-    const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    // 2. Parse File Excel (gunakan ArrayBuffer agar kompatibel penuh di Android/tablet)
+    const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0];
         if (!file) return;
 
         setFileName(file.name);
         setIsParsing(true);
 
-        const reader = new FileReader();
-        reader.onload = (evt) => {
-            try {
-                const bstr = evt.target?.result;
-                const wb = XLSX.read(bstr, { type: 'binary' });
-                const wsname = wb.SheetNames[0];
-                const ws = wb.Sheets[wsname];
-                const rawData = XLSX.utils.sheet_to_json<Record<string, any>>(ws);
+        try {
+            const buffer = await file.arrayBuffer();
+            const wb = XLSX.read(new Uint8Array(buffer), { type: 'array' });
+            const wsname = wb.SheetNames[0];
+            const ws = wb.Sheets[wsname];
+            const rawData = XLSX.utils.sheet_to_json<Record<string, any>>(ws);
 
-                const parsed: ParsedProductRow[] = rawData.map((row) => {
-                    const name = (row['Nama Produk*'] || row['Nama Produk'] || row['nama'] || '').toString().trim();
-                    const baseUnit = (row['Satuan Dasar*'] || row['Satuan Dasar'] || row['baseUnit'] || 'Pcs').toString().trim();
-                    
-                    // Baca nilai IsProductionItem
-                    const rawIsProd =
-                        row['Item Produksi (YA/TIDAK)'] ??
-                        row['Item Produksi'] ??
-                        row['isProductionItem'] ??
-                        row['Produksi'];
-                    const isProductionItem = parseBoolean(rawIsProd);
+            const parsed: ParsedProductRow[] = rawData.map((row) => {
+                const name = (row['Nama Produk*'] || row['Nama Produk'] || row['nama'] || '').toString().trim();
+                const baseUnit = (row['Satuan Dasar*'] || row['Satuan Dasar'] || row['baseUnit'] || 'Pcs').toString().trim();
 
-                    // Baca HPP dasar
-                    const rawCost = row['HPP Dasar (Rp)*'] || row['HPP Dasar'] || row['costPrice'] || 0;
-                    const costPrice = Math.max(0, parseInt(String(rawCost).replace(/\D/g, ''), 10) || 0);
+                // Baca nilai IsProductionItem
+                const rawIsProd =
+                    row['Item Produksi (YA/TIDAK)'] ??
+                    row['Item Produksi'] ??
+                    row['isProductionItem'] ??
+                    row['Produksi'];
+                const isProductionItem = parseBoolean(rawIsProd);
 
-                    // Baca satuan tambahan (misal: "Dus:200, Pack:10")
-                    const rawAdditional = (row['Satuan Tambahan (Format: Nama:Rasio)'] || row['Satuan Tambahan'] || '').toString().trim();
-                    const additionalUnits: { unitName: string; conversionQty: number }[] = [];
-                    if (rawAdditional) {
-                        const pairs = rawAdditional.split(',');
-                        for (const pair of pairs) {
-                            const [uName, uQty] = pair.split(':');
-                            if (uName && uQty) {
-                                const qty = parseInt(uQty.trim(), 10);
-                                if (!isNaN(qty) && qty > 1) {
-                                    additionalUnits.push({
-                                        unitName: uName.trim(),
-                                        conversionQty: qty,
-                                    });
-                                }
+                // Baca HPP dasar
+                const rawCost = row['HPP Dasar (Rp)*'] || row['HPP Dasar'] || row['costPrice'] || 0;
+                const costPrice = Math.max(0, parseInt(String(rawCost).replace(/\D/g, ''), 10) || 0);
+
+                // Baca satuan tambahan (misal: "Dus:200, Pack:10")
+                const rawAdditional = (row['Satuan Tambahan (Format: Nama:Rasio)'] || row['Satuan Tambahan'] || '').toString().trim();
+                const additionalUnits: { unitName: string; conversionQty: number }[] = [];
+                if (rawAdditional) {
+                    const pairs = rawAdditional.split(',');
+                    for (const pair of pairs) {
+                        const [uName, uQty] = pair.split(':');
+                        if (uName && uQty) {
+                            const qty = parseInt(uQty.trim(), 10);
+                            if (!isNaN(qty) && qty > 1) {
+                                additionalUnits.push({
+                                    unitName: uName.trim(),
+                                    conversionQty: qty,
+                                });
                             }
                         }
                     }
+                }
 
-                    let isValid = true;
-                    let errorMsg = '';
-                    if (!name) {
-                        isValid = false;
-                        errorMsg = 'Nama produk wajib diisi';
-                    } else if (!baseUnit) {
-                        isValid = false;
-                        errorMsg = 'Satuan dasar wajib diisi';
-                    }
+                let isValid = true;
+                let errorMsg = '';
+                if (!name) {
+                    isValid = false;
+                    errorMsg = 'Nama produk wajib diisi';
+                } else if (!baseUnit) {
+                    isValid = false;
+                    errorMsg = 'Satuan dasar wajib diisi';
+                }
 
-                    return {
-                        isValid,
-                        errorMsg,
-                        data: {
-                            name,
-                            baseUnit,
-                            isProductionItem,
-                            costPrice,
-                            additionalUnits,
-                        },
-                    };
-                });
+                return {
+                    isValid,
+                    errorMsg,
+                    data: {
+                        name,
+                        baseUnit,
+                        isProductionItem,
+                        costPrice,
+                        additionalUnits,
+                    },
+                };
+            });
 
-                setParsedRows(parsed);
-            } catch (err) {
-                alert('Format file excel tidak valid atau rusak');
-            } finally {
-                setIsParsing(false);
-            }
-        };
-
-        reader.readAsBinaryString(file);
+            setParsedRows(parsed);
+        } catch (err) {
+            const detail = err instanceof Error ? err.message : '';
+            alert(
+                detail
+                    ? `Format file excel tidak valid atau gagal dibaca (${detail})`
+                    : 'Format file excel tidak valid atau rusak'
+            );
+            setFileName(null);
+            setParsedRows([]);
+        } finally {
+            setIsParsing(false);
+            e.target.value = '';
+        }
     };
 
     const validRows = parsedRows.filter((r) => r.isValid);
@@ -162,7 +165,11 @@ export const MassUploadModal: React.FC<MassUploadModalProps> = ({
 
     const handleSubmit = async () => {
         if (validRows.length === 0) return;
-        await onSubmit(validRows.map((r) => r.data));
+        try {
+            await onSubmit(validRows.map((r) => r.data));
+        } catch {
+            // Error sudah ditangani oleh mutation onError di ProductPage
+        }
     };
 
     const handleReset = () => {
@@ -223,7 +230,7 @@ export const MassUploadModal: React.FC<MassUploadModalProps> = ({
                             <input
                                 ref={fileInputRef}
                                 type="file"
-                                accept=".xlsx, .xls, .csv"
+                                accept=".xlsx,.xls,.csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel,text/csv"
                                 onChange={handleFileUpload}
                                 className="hidden"
                             />

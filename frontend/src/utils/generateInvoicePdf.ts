@@ -55,30 +55,35 @@ const renderWatermark = (doc: jsPDF, text: string) => {
     doc.restoreGraphicsState();
 };
 
-export const generateInvoiceDocument = async (order: OrderRecord) => {
-    const doc = new jsPDF({
-        orientation: 'portrait',
-        unit: 'mm',
-        format: 'a4',
-    });
-
-    const remaining = Math.max(0, order.totalAmount - (order.paidAmount || 0));
+const loadInvoiceLogo = async (): Promise<HTMLImageElement | null> => {
     try {
         // Path sesuai letak file logo Anda (misal di folder public/logo-gbr.png)
-        const logoImg = await loadImage('src/assets/logo-gbr.png');
+        return await loadImage('src/assets/logo-gbr.png');
+    } catch (error) {
+        console.warn(
+            'Gagal memuat logo untuk PDF, invoice tetap dicetak tanpa logo:',
+            error
+        );
+        return null;
+    }
+};
 
+const renderInvoiceContent = (
+    doc: jsPDF,
+    order: OrderRecord,
+    logoImg: HTMLImageElement | null
+): number => {
+    const remaining = Math.max(0, order.totalAmount - (order.paidAmount || 0));
+
+    if (logoImg) {
         /**
          * doc.addImage(image, format, x, y, width, height)
          * Format: 'PNG' / 'JPEG' / 'WEBP'
          * Unit ukuran: mm (sesuai konfigurasi doc jsPDF)
          */
         doc.addImage(logoImg, 'PNG', 175, 10, 16, 16);
-    } catch (error) {
-        console.warn(
-            'Gagal memuat logo untuk PDF, invoice tetap dicetak tanpa logo:',
-            error
-        );
     }
+
     // Header Toko
     doc.setFontSize(18);
     doc.setFont('helvetica', 'bold');
@@ -97,7 +102,7 @@ export const generateInvoiceDocument = async (order: OrderRecord) => {
     doc.setFont('helvetica', 'bold');
     doc.text('Kepada:', 14, 35);
     doc.setFont('helvetica', 'normal');
-    doc.text(order.customer?.name!, 14, 40);
+    doc.text(order.customer?.name || '-', 14, 40);
     if (order.customer?.phone) {
         doc.text(`Telp: ${order.customer.phone}`, 14, 45);
     }
@@ -150,24 +155,43 @@ export const generateInvoiceDocument = async (order: OrderRecord) => {
             5: { halign: 'right', cellWidth: 35 },
         },
     });
-    let totalAmountItems: number = 0;
 
+    let totalAmountItems = 0;
     order.items?.forEach((item) => {
         totalAmountItems += item.quantity * item.unitPrice;
     });
+
     // Ambil posisi Y akhir tabel barang
     const finalY =
         (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable
             ?.finalY ?? 80;
 
-    // Ringkasan Finansial di Bawah Tabel\
+    const pageWidth = doc.internal.pageSize.getWidth();
+    const pageHeight = doc.internal.pageSize.getHeight();
+    const bottomMargin = 14;
+
+    // Hitung kebutuhan tinggi bagian ringkasan + catatan + petunjuk pembayaran
+    doc.setFontSize(9);
+    const noteLines = order.notes
+        ? (doc.splitTextToSize(`Catatan: ${order.notes}`, 95) as string[])
+        : [];
+    const noteHeight = noteLines.length > 0 ? noteLines.length * 4.5 + 3 : 0;
+    const requiredFooterHeight = Math.max(38, noteHeight + 36);
+
+    let summaryStartY = finalY + 8;
+    if (summaryStartY + requiredFooterHeight > pageHeight - bottomMargin) {
+        doc.addPage();
+        summaryStartY = 20;
+    }
+
+    // Ringkasan Finansial di Bawah Tabel
     const summaryLabelX = 130;
     const summaryColonX = 160;
-    let rightY = finalY + 8;
-    const pageWidth = doc.internal.pageSize.getWidth();
+    let rightY = summaryStartY;
     const rightMargin = 14;
     const rightEdgeX = pageWidth - rightMargin - 3;
     doc.setFontSize(9);
+    doc.setTextColor(50);
 
     const renderSummaryRow = (
         label: string,
@@ -192,15 +216,15 @@ export const generateInvoiceDocument = async (order: OrderRecord) => {
 
     renderSummaryRow('Sisa Tagihan', formatRupiah(remaining), true);
 
-    let leftY = finalY + 8;
+    let leftY = summaryStartY;
 
     // Catatan Khusus Pesanan (jika ada)
-    if (order.notes) {
+    if (noteLines.length > 0) {
         doc.setFont('helvetica', 'italic');
         doc.setFontSize(9);
         doc.setTextColor(71, 85, 105);
-        doc.text(`Catatan: ${order.notes}`, 14, leftY);
-        leftY += 6;
+        doc.text(noteLines, 14, leftY);
+        leftY += noteHeight;
     }
 
     const boxX = 14;
@@ -209,6 +233,7 @@ export const generateInvoiceDocument = async (order: OrderRecord) => {
     const boxHeight = 22;
 
     doc.setFillColor(255, 255, 255);
+    doc.setDrawColor(100);
     doc.setLineWidth(0.4);
     doc.roundedRect(boxX, boxY, boxWidth, boxHeight, 2, 2, 'FD');
 
@@ -217,7 +242,6 @@ export const generateInvoiceDocument = async (order: OrderRecord) => {
     doc.setFontSize(9);
     doc.setTextColor(30, 41, 59);
     doc.text('Petunjuk Pembayaran:', boxX + 3.5, boxY + 7.5);
-    leftY += 4.5;
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
@@ -229,30 +253,74 @@ export const generateInvoiceDocument = async (order: OrderRecord) => {
     );
     doc.text('Bank BCA : 8480163720 a/n ELVINA', boxX + 3.5, boxY + 17.5);
 
+    const footerNoteY = boxY + boxHeight + 6;
     doc.setFont('helvetica', 'italic');
     doc.setFontSize(9);
     doc.setTextColor(71, 85, 105);
     doc.text(
         '** Faktur Penjualan bukan merupakan bukti pembayaran **',
         14,
-        leftY + 22
+        footerNoteY
     );
 
     if (order.status === 'PAID') {
-        renderWatermark(doc, '[ L U N A S ]');
+        const totalPages = doc.getNumberOfPages();
+        for (let p = 1; p <= totalPages; p++) {
+            doc.setPage(p);
+            renderWatermark(doc, '[ L U N A S ]');
+        }
     }
-    // Unduh Berkas PDF
+
+    return Math.max(rightY, footerNoteY) + bottomMargin;
+};
+
+export const generateInvoiceDocument = async (
+    order: OrderRecord,
+    options?: { continuousPage?: boolean }
+) => {
+    const logoImg = await loadInvoiceLogo();
+
+    if (options?.continuousPage) {
+        // Pass 1: ukur total tinggi konten pada 1 halaman panjang tanpa terpotong page-break
+        const estimatedHeight = Math.max(
+            297,
+            220 + (order.items?.length || 0) * 30
+        );
+        const measureDoc = new jsPDF({
+            orientation: 'portrait',
+            unit: 'mm',
+            format: [210, estimatedHeight],
+        });
+        const contentBottomY = renderInvoiceContent(measureDoc, order, logoImg);
+        const finalHeight = Math.max(297, Math.ceil(contentBottomY));
+
+        // Pass 2: render ulang dengan tinggi halaman yang pas (minimal setinggi A4)
+        const doc = new jsPDF({
+            orientation: 'portrait',
+            unit: 'mm',
+            format: finalHeight <= 297 ? 'a4' : [210, finalHeight],
+        });
+        renderInvoiceContent(doc, order, logoImg);
+        return doc;
+    }
+
+    const doc = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: 'a4',
+    });
+    renderInvoiceContent(doc, order, logoImg);
     return doc;
 };
 
 // Handler Download PDF
 export const downloadInvoicePdf = async (order: OrderRecord) => {
     const doc = await generateInvoiceDocument(order);
-    doc.save(`Invoice_${order.orderNo}.pdf`);
+    doc.save(`Invoice_${order.orderNo}_${order.customer?.name}.pdf`);
 };
 
-// Handler Download Gambar JPG
+// Handler Download Gambar JPG (1 halaman panjang utuh agar tidak terpotong)
 export const downloadInvoiceJpg = async (order: OrderRecord) => {
-    const doc = await generateInvoiceDocument(order);
-    await downloadPdfAsJpg(doc, `Invoice_${order.orderNo}`);
+    const doc = await generateInvoiceDocument(order, { continuousPage: true });
+    await downloadPdfAsJpg(doc, `Invoice_${order.orderNo}_${order.customer?.name}`);
 };

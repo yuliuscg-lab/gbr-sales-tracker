@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { AxiosError } from 'axios';
 import {
@@ -21,6 +21,8 @@ export const MaterialsPage: React.FC = () => {
 
     const [search, setSearch] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
+    const [isHeaderOutOfView, setIsHeaderOutOfView] = useState(false);
+    const headerRef = useRef<HTMLDivElement>(null);
 
     // Draft harga inline: key = material.id, value = string angka bersih
     const [priceDrafts, setPriceDrafts] = useState<Record<string, string>>({});
@@ -45,6 +47,28 @@ export const MaterialsPage: React.FC = () => {
         const timer = setTimeout(() => setDebouncedSearch(search), 250);
         return () => clearTimeout(timer);
     }, [search]);
+
+    // Pantau apakah header dengan tombol aksi utama sudah ter-scroll keluar dari viewport
+    useEffect(() => {
+        const headerEl = headerRef.current;
+        if (!headerEl) return;
+
+        const scrollRoot = headerEl.closest('main');
+        const observer = new IntersectionObserver(
+            ([entry]) => {
+                setIsHeaderOutOfView(!entry.isIntersecting);
+            },
+            {
+                root: scrollRoot,
+                threshold: 0,
+            }
+        );
+
+        observer.observe(headerEl);
+        return () => observer.disconnect();
+    }, []);
+
+    const showFloatingActions = isHeaderOutOfView;
 
     // 1. Fetch All Materials
     const {
@@ -171,7 +195,7 @@ export const MaterialsPage: React.FC = () => {
     };
 
     return (
-        <div className="flex h-[calc(100vh-8.5rem)] flex-col gap-4 sm:gap-5">
+        <div className="space-y-4 sm:space-y-5 pb-24">
             {/* Toast Alert */}
             {toast && (
                 <div
@@ -191,7 +215,10 @@ export const MaterialsPage: React.FC = () => {
             )}
 
             {/* 1. Header Bar */}
-            <div className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            <div
+                ref={headerRef}
+                className="flex shrink-0 flex-col gap-3 sm:flex-row sm:items-center sm:justify-between"
+            >
                 <div>
                     <div className="flex items-center gap-2">
                         <h1 className="text-xl md:text-2xl font-bold tracking-tight text-slate-800">
@@ -229,7 +256,7 @@ export const MaterialsPage: React.FC = () => {
                         type="button"
                         onClick={() => bulkSaveMutation.mutate()}
                         disabled={!hasChanges || bulkSaveMutation.isPending}
-                        className={`flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors ${
+                        className={`hidden lg:flex items-center gap-1.5 rounded-lg px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors ${
                             hasChanges && !bulkSaveMutation.isPending
                                 ? 'cursor-pointer bg-emerald-600 hover:bg-emerald-700'
                                 : 'cursor-not-allowed bg-slate-300 text-slate-500'
@@ -255,7 +282,7 @@ export const MaterialsPage: React.FC = () => {
                             setEditingMaterial(null);
                             setIsModalOpen(true);
                         }}
-                        className="flex cursor-pointer items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 transition-colors"
+                        className="hidden lg:flex cursor-pointer items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-blue-700 transition-colors"
                     >
                         <Plus size={16} />
                         <span>Add Material</span>
@@ -265,11 +292,11 @@ export const MaterialsPage: React.FC = () => {
 
             <SearchBar search={search} setSearch={setSearch} text="Type material name..." />
 
-            {/* 3. Tabel Master Material (Scrollable + Inline Edit Harga) */}
-            <div className="flex-1 min-h-0 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
-                <div className="h-full overflow-y-auto">
+            {/* 3. Tabel Master Material (Inline Edit Harga) */}
+            <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+                <div className="overflow-x-auto">
                     <table className="w-full text-left text-xs">
-                        <thead className="sticky top-0 z-10 border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                        <thead className="border-b border-slate-200 bg-slate-50 text-[11px] font-bold uppercase tracking-wider text-slate-600">
                             <tr>
                                 <th className="w-14 px-5 py-3.5 text-center">
                                     No.
@@ -447,6 +474,72 @@ export const MaterialsPage: React.FC = () => {
                 onClose={() => setIsModalOpen(false)}
                 initialData={editingMaterial}
             />
+
+            {/* Floating Action Buttons (Selalu tampil di Mobile & Tablet; muncul saat scroll di Desktop) */}
+            <div
+                className={`pointer-events-none fixed bottom-6 right-6 z-40 flex items-center gap-3 transition-all duration-200 ${
+                    showFloatingActions
+                        ? 'opacity-100 translate-y-0 scale-100'
+                        : 'opacity-100 translate-y-0 scale-100 lg:opacity-0 lg:translate-y-3 lg:scale-90'
+                }`}
+            >
+                {/* Floating Save Changes */}
+                <button
+                    type="button"
+                    onClick={() => bulkSaveMutation.mutate()}
+                    disabled={!hasChanges || bulkSaveMutation.isPending}
+                    className={`relative flex h-14 w-14 items-center justify-center rounded-full shadow-lg active:scale-95 transition-all duration-200 focus:outline-none ${
+                        showFloatingActions
+                            ? 'pointer-events-auto'
+                            : 'pointer-events-auto lg:pointer-events-none'
+                    } ${
+                        hasChanges && !bulkSaveMutation.isPending
+                            ? 'cursor-pointer bg-emerald-600 text-white shadow-emerald-600/30 hover:bg-emerald-700'
+                            : 'cursor-not-allowed bg-slate-200 text-slate-400 shadow-slate-300/40'
+                    }`}
+                    title={
+                        bulkSaveMutation.isPending
+                            ? 'Menyimpan...'
+                            : hasChanges
+                              ? `Save Changes (${modifiedCount})`
+                              : 'Save Changes'
+                    }
+                    aria-label={
+                        hasChanges
+                            ? `Save Changes (${modifiedCount})`
+                            : 'Save Changes'
+                    }
+                >
+                    {bulkSaveMutation.isPending ? (
+                        <Loader2 size={22} className="animate-spin" />
+                    ) : (
+                        <Save size={22} />
+                    )}
+                    {hasChanges && !bulkSaveMutation.isPending && (
+                        <span className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-amber-500 px-1 text-[10px] font-bold text-white shadow-xs">
+                            {modifiedCount}
+                        </span>
+                    )}
+                </button>
+
+                {/* Floating Add Material */}
+                <button
+                    type="button"
+                    onClick={() => {
+                        setEditingMaterial(null);
+                        setIsModalOpen(true);
+                    }}
+                    className={`flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-blue-600 text-white shadow-lg shadow-blue-600/30 hover:bg-blue-700 active:scale-95 transition-all duration-200 focus:outline-none ${
+                        showFloatingActions
+                            ? 'pointer-events-auto'
+                            : 'pointer-events-auto lg:pointer-events-none'
+                    }`}
+                    title="Add Material"
+                    aria-label="Add Material"
+                >
+                    <Plus size={28} />
+                </button>
+            </div>
         </div>
     );
 };

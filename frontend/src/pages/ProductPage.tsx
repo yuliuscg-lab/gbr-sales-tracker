@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { AxiosError } from 'axios';
+import axios, { AxiosError } from 'axios';
 import {
     Package,
     Plus,
@@ -27,7 +27,11 @@ export const ProductsPage: React.FC = () => {
     const [debouncedSearch, setDebouncedSearch] = useState('');
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [isMassUploadOpen, setIsMassUploadOpen] = useState(false);
+    const [isFabOpen, setIsFabOpen] = useState(false);
+    const [isHeaderOutOfView, setIsHeaderOutOfView] = useState(false);
     const massMenuRef = useRef<HTMLDivElement>(null);
+    const headerRef = useRef<HTMLDivElement>(null);
+    const fabRef = useRef<HTMLDivElement>(null);
 
     const [productToDelete, setProductToDelete] = useState<{
         id: string;
@@ -46,6 +50,54 @@ export const ProductsPage: React.FC = () => {
         }, 300);
         return () => clearTimeout(handler);
     }, [search]);
+
+    // Pantau apakah header dengan tombol aksi utama sudah ter-scroll keluar dari viewport
+    useEffect(() => {
+        const el = headerRef.current;
+        if (!el) return;
+
+        const scrollRoot = el.closest('main');
+        const observer = new IntersectionObserver(
+            ([entry]) => {
+                const outOfView = !entry.isIntersecting;
+                setIsHeaderOutOfView(outOfView);
+                if (!outOfView) {
+                    setIsFabOpen(false);
+                }
+            },
+            {
+                root: scrollRoot,
+                threshold: 0,
+            }
+        );
+
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, []);
+
+    // Tutup menu branch FAB saat klik di luar atau tekan Escape
+    useEffect(() => {
+        if (!isFabOpen) return;
+
+        const handleClickOutside = (event: MouseEvent) => {
+            if (fabRef.current && !fabRef.current.contains(event.target as Node)) {
+                setIsFabOpen(false);
+            }
+        };
+
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') {
+                setIsFabOpen(false);
+            }
+        };
+
+        document.addEventListener('mousedown', handleClickOutside);
+        document.addEventListener('keydown', handleKeyDown);
+        return () => {
+            document.removeEventListener('mousedown', handleClickOutside);
+            document.removeEventListener('keydown', handleKeyDown);
+        };
+    }, [isFabOpen]);
 
     const showToast = (msg: string) => {
         setToastMessage(msg);
@@ -124,10 +176,26 @@ export const ProductsPage: React.FC = () => {
             setIsMassUploadOpen(false);
         },
         onError: (err: unknown) => {
-            if (err instanceof AxiosError && err.response?.data?.message) {
-                alert(err.response.data.message);
+            if (axios.isAxiosError(err)) {
+                const serverMsg = err.response?.data?.message;
+                if (serverMsg) {
+                    alert(serverMsg);
+                    return;
+                }
+                const status = err.response?.status;
+                const detail = status
+                    ? `HTTP ${status} (${err.response?.statusText || 'Error'})`
+                    : err.code || err.message || 'Network Error';
+                alert(
+                    `Terjadi kesalahan saat memproses pendaftaran massal produk: ${detail}`
+                );
             } else {
-                alert('Terjadi kesalahan saat memproses pendaftaran massal produk.');
+                const detail = err instanceof Error ? err.message : '';
+                alert(
+                    detail
+                        ? `Terjadi kesalahan saat memproses pendaftaran massal produk: ${detail}`
+                        : 'Terjadi kesalahan saat memproses pendaftaran massal produk.'
+                );
             }
         },
     });
@@ -188,14 +256,17 @@ export const ProductsPage: React.FC = () => {
         });
 
     return (
-        <div className="space-y-6">
+        <div className="space-y-6 pb-24">
             {toastMessage && (
                 <div className="fixed bottom-6 right-6 z-50 rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-medium text-white shadow-lg animate-in fade-in">
                     {toastMessage}
                 </div>
             )}
 
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div
+                ref={headerRef}
+                className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+            >
                 <div>
                     <h1 className="text-xl md:text-2xl font-bold tracking-tight text-slate-800">
                         Product Master Data
@@ -338,7 +409,7 @@ export const ProductsPage: React.FC = () => {
 
             {/* Modal Informasi Perubahan HPP Otomatis */}
             {isCostAlertOpen && costAlerts.length > 0 && (
-                <div className="fixed inset-0 z-[70] flex items-center justify-center p-4">
+                <div className="fixed inset-0 z-70 flex items-center justify-center p-4">
                     <div
                         className="fixed inset-0 bg-slate-900/50 backdrop-blur-xs transition-opacity"
                         onClick={handleCloseCostAlert}
@@ -477,16 +548,80 @@ export const ProductsPage: React.FC = () => {
                 isOpen={!!productToDelete}
             />
 
-            {/* Floating Action Button (Mobile) */}
-            <button
-                type="button"
-                onClick={handleOpenCreateModal}
-                className="fixed bottom-6 right-6 z-40 flex h-14 w-14 sm:hidden cursor-pointer items-center justify-center rounded-full bg-blue-600 text-white shadow-lg shadow-blue-600/30 hover:bg-blue-700 active:scale-95 transition-all focus:outline-none"
-                title="Add New Product"
-                aria-label="Add New Product"
+            {/* Floating Action Button with Speed-Dial Branch Menu */}
+            <div
+                ref={fabRef}
+                className={`pointer-events-none fixed bottom-6 right-6 z-40 flex flex-col items-end gap-3 transition-all duration-200 ${
+                    isHeaderOutOfView
+                        ? 'opacity-100 translate-y-0 scale-100'
+                        : 'opacity-100 translate-y-0 scale-100 md:opacity-0 md:translate-y-3 md:scale-90'
+                }`}
             >
-                <Plus size={28} />
-            </button>
+                {/* Branch Buttons */}
+                <div
+                    className={`flex flex-col items-end gap-2.5 transition-all duration-200 origin-bottom-right ${
+                        isFabOpen
+                            ? 'opacity-100 translate-y-0 scale-100 pointer-events-auto'
+                            : 'opacity-0 translate-y-3 scale-90 pointer-events-none'
+                    }`}
+                    aria-hidden={!isFabOpen}
+                >
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setIsFabOpen(false);
+                            setIsMassUploadOpen(true);
+                        }}
+                        tabIndex={isFabOpen ? 0 : -1}
+                        className="flex cursor-pointer items-center gap-2.5 rounded-full border border-slate-200 bg-white py-2 pl-4 pr-2.5 text-sm font-semibold text-slate-700 shadow-lg hover:bg-slate-50 active:scale-95 transition-all"
+                    >
+                        <span>Mass Upload</span>
+                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-slate-100 text-slate-600">
+                            <UploadCloud size={17} />
+                        </span>
+                    </button>
+
+                    <button
+                        type="button"
+                        onClick={() => {
+                            setIsFabOpen(false);
+                            handleOpenCreateModal();
+                        }}
+                        tabIndex={isFabOpen ? 0 : -1}
+                        className="flex cursor-pointer items-center gap-2.5 rounded-full border border-blue-100 bg-white py-2 pl-4 pr-2.5 text-sm font-semibold text-blue-700 shadow-lg hover:bg-blue-50 active:scale-95 transition-all"
+                    >
+                        <span>Add New Product</span>
+                        <span className="flex h-9 w-9 items-center justify-center rounded-full bg-blue-600 text-white">
+                            <Plus size={18} />
+                        </span>
+                    </button>
+                </div>
+
+                {/* Main (+) FAB Trigger */}
+                <button
+                    type="button"
+                    onClick={() => setIsFabOpen((prev) => !prev)}
+                    className={`flex h-14 w-14 cursor-pointer items-center justify-center rounded-full text-white shadow-lg active:scale-95 transition-all duration-200 focus:outline-none ${
+                        isHeaderOutOfView
+                            ? 'pointer-events-auto'
+                            : 'pointer-events-auto md:pointer-events-none'
+                    } ${
+                        isFabOpen
+                            ? 'bg-slate-800 shadow-slate-800/30 hover:bg-slate-900'
+                            : 'bg-blue-600 shadow-blue-600/30 hover:bg-blue-700'
+                    }`}
+                    title={isFabOpen ? 'Close Menu' : 'Product Actions'}
+                    aria-label={isFabOpen ? 'Close Menu' : 'Product Actions'}
+                    aria-expanded={isFabOpen}
+                >
+                    <Plus
+                        size={28}
+                        className={`transition-transform duration-200 ${
+                            isFabOpen ? 'rotate-45' : 'rotate-0'
+                        }`}
+                    />
+                </button>
+            </div>
         </div>
     );
 };
