@@ -71,7 +71,8 @@ const loadInvoiceLogo = async (): Promise<HTMLImageElement | null> => {
 const renderInvoiceContent = (
     doc: jsPDF,
     order: OrderRecord,
-    logoImg: HTMLImageElement | null
+    logoImg: HTMLImageElement | null,
+    allowPageBreak = true
 ): number => {
     const remaining = Math.max(0, order.totalAmount - (order.paidAmount || 0));
 
@@ -179,7 +180,10 @@ const renderInvoiceContent = (
     const requiredFooterHeight = Math.max(38, noteHeight + 36);
 
     let summaryStartY = finalY + 8;
-    if (summaryStartY + requiredFooterHeight > pageHeight - bottomMargin) {
+    if (
+        allowPageBreak &&
+        summaryStartY + requiredFooterHeight > pageHeight - bottomMargin
+    ) {
         doc.addPage();
         summaryStartY = 20;
     }
@@ -291,7 +295,12 @@ export const generateInvoiceDocument = async (
             unit: 'mm',
             format: [210, estimatedHeight],
         });
-        const contentBottomY = renderInvoiceContent(measureDoc, order, logoImg);
+        const contentBottomY = renderInvoiceContent(
+            measureDoc,
+            order,
+            logoImg,
+            false
+        );
         const finalHeight = Math.max(297, Math.ceil(contentBottomY));
 
         // Pass 2: render ulang dengan tinggi halaman yang pas (minimal setinggi A4)
@@ -300,7 +309,7 @@ export const generateInvoiceDocument = async (
             unit: 'mm',
             format: finalHeight <= 297 ? 'a4' : [210, finalHeight],
         });
-        renderInvoiceContent(doc, order, logoImg);
+        renderInvoiceContent(doc, order, logoImg, false);
         return doc;
     }
 
