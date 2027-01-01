@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router';
 import {
@@ -80,6 +80,8 @@ export const OrdersPage: React.FC = () => {
     // Search state
     const [search, setSearch] = useState('');
     const [debouncedSearch, setDebouncedSearch] = useState('');
+    const [isHeaderOutOfView, setIsHeaderOutOfView] = useState(false);
+    const headerRef = useRef<HTMLDivElement>(null);
 
     // Modal Filter & Sort visibility
     const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
@@ -121,6 +123,26 @@ export const OrdersPage: React.FC = () => {
         }, 300);
         return () => clearTimeout(handler);
     }, [search]);
+
+    // Pantau apakah header dengan tombol Create New Order sudah ter-scroll keluar dari viewport
+    useEffect(() => {
+        const el = headerRef.current;
+        if (!el) return;
+
+        const scrollRoot = el.closest('main');
+        const observer = new IntersectionObserver(
+            ([entry]) => {
+                setIsHeaderOutOfView(!entry.isIntersecting);
+            },
+            {
+                root: scrollRoot,
+                threshold: 0,
+            }
+        );
+
+        observer.observe(el);
+        return () => observer.disconnect();
+    }, []);
 
     // Buka Modal & Sinkronisasi state draft
     const handleOpenModal = () => {
@@ -445,7 +467,10 @@ export const OrdersPage: React.FC = () => {
     return (
         <div className="flex flex-col h-[calc(100vh-8.5rem)] gap-4 sm:gap-6">
             {/* 1. Header Bar */}
-            <div className="flex shrink-0 flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div
+                ref={headerRef}
+                className="flex shrink-0 flex-col gap-4 sm:flex-row sm:items-center sm:justify-between"
+            >
                 <div>
                     <div className="flex items-center gap-2">
                         <h1 className=" text-xl md:text-2xl font-bold tracking-tight text-slate-800">
@@ -536,7 +561,7 @@ export const OrdersPage: React.FC = () => {
                         </p>
                     </div>
                 ) : (
-                    <div className="grid grid-cols-1 gap-4 pb-4 md:grid-cols-2 lg:grid-cols-3">
+                    <div className="grid grid-cols-1 gap-4 pb-24 md:grid-cols-2 lg:grid-cols-3">
                         {processedOrders.map((ord: OrderRecord) => {
                             const remaining = Math.max(
                                 0,
@@ -1227,11 +1252,15 @@ export const OrdersPage: React.FC = () => {
                 order={orderForDetail}
                 onClose={() => setOrderForDetail(null)}
             />
-            {/* Tombol Create New Order Sticky Bulat (Hanya tampil di Mobile View) */}
+            {/* Tombol Create New Order Sticky Bulat (Mobile & saat scroll ke bawah di Desktop) */}
             <button
                 type="button"
                 onClick={() => navigate('/orders/new')}
-                className="fixed bottom-6 right-6 z-40 flex h-14 w-14 sm:hidden cursor-pointer items-center justify-center rounded-full bg-blue-600 text-white shadow-lg shadow-blue-600/30 hover:bg-blue-700 active:scale-95 transition-all focus:outline-none"
+                className={`fixed bottom-6 right-6 z-40 flex h-14 w-14 cursor-pointer items-center justify-center rounded-full bg-blue-600 text-white shadow-lg shadow-blue-600/30 hover:bg-blue-700 active:scale-95 transition-all duration-200 focus:outline-none ${
+                    isHeaderOutOfView
+                        ? 'opacity-100 translate-y-0 scale-100 pointer-events-auto'
+                        : 'opacity-100 translate-y-0 scale-100 pointer-events-auto md:opacity-0 md:translate-y-3 md:scale-90 md:pointer-events-none'
+                }`}
                 title="Create New Order"
                 aria-label="Create New Order"
             >

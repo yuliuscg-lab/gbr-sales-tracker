@@ -328,29 +328,68 @@ export const ProductionPage: React.FC = () => {
                                                             );
                                                         }
 
-                                                        return productionOnlyItems.map(
-                                                            (
-                                                                it: any,
-                                                                i: number
-                                                            ) => (
-                                                                <div
-                                                                    key={i}
-                                                                    className="flex justify-between text-slate-700 font-medium"
-                                                                >
-                                                                    <span className="truncate pr-2">
-                                                                        {it.name ||
-                                                                            it.productName}
-                                                                    </span>
-                                                                    <span className="font-mono text-slate-900 shrink-0">
+                                                        const MAX_TOTAL_ROWS = 10;
+                                                        const hasOverflow =
+                                                            productionOnlyItems.length >
+                                                            MAX_TOTAL_ROWS;
+                                                        const visibleItems =
+                                                            hasOverflow
+                                                                ? productionOnlyItems.slice(
+                                                                      0,
+                                                                      MAX_TOTAL_ROWS -
+                                                                          1
+                                                                  )
+                                                                : productionOnlyItems;
+                                                        const remainingCount =
+                                                            hasOverflow
+                                                                ? productionOnlyItems.length -
+                                                                  (MAX_TOTAL_ROWS -
+                                                                      1)
+                                                                : 0;
+
+                                                        return (
+                                                            <>
+                                                                {visibleItems.map(
+                                                                    (
+                                                                        it: any,
+                                                                        i: number
+                                                                    ) => (
+                                                                        <div
+                                                                            key={
+                                                                                i
+                                                                            }
+                                                                            className="flex justify-between text-slate-700 font-medium"
+                                                                        >
+                                                                            <span className="truncate pr-2">
+                                                                                {it.name ||
+                                                                                    it.productName}
+                                                                            </span>
+                                                                            <span className="font-mono text-slate-900 shrink-0">
+                                                                                {
+                                                                                    it.quantity
+                                                                                }{' '}
+                                                                                {
+                                                                                    it.unitName
+                                                                                }
+                                                                            </span>
+                                                                        </div>
+                                                                    )
+                                                                )}
+                                                                {remainingCount >
+                                                                    0 && (
+                                                                    <div className="pt-1 text-[11px] font-semibold text-blue-600">
+                                                                        +{' '}
                                                                         {
-                                                                            it.quantity
+                                                                            remainingCount
                                                                         }{' '}
-                                                                        {
-                                                                            it.unitName
-                                                                        }
-                                                                    </span>
-                                                                </div>
-                                                            )
+                                                                        other{' '}
+                                                                        {remainingCount ===
+                                                                        1
+                                                                            ? 'product'
+                                                                            : 'products'}
+                                                                    </div>
+                                                                )}
+                                                            </>
                                                         );
                                                     })()}
                                                 </div>

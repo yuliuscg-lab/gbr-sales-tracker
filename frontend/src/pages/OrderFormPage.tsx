@@ -770,35 +770,6 @@ export const OrderFormPage: React.FC = () => {
                             <ShoppingCart size={16} className="text-blue-600" />
                             <span>Order Details</span>
                         </h2>
-
-                        <div className="flex gap-3">
-                            <button
-                                type="button"
-                                onClick={handleOpenRegisterProductModal}
-                                className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-600 hover:bg-blue-100 transition-colors"
-                            >
-                                <Plus size={15} />
-                                New Product
-                            </button>
-                            <button
-                                type="button"
-                                onClick={() => {
-                                    append({
-                                        productId: '',
-                                        productUnitId: '',
-                                        name: '',
-                                        unitName: '',
-                                        conversionQty: 1,
-                                        quantity: 1,
-                                        unitPrice: 0,
-                                    });
-                                }}
-                                className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-600 hover:bg-blue-100 transition-colors"
-                            >
-                                <Plus size={15} />
-                                <span>Add Product</span>
-                            </button>
-                        </div>
                     </div>
 
                     <div className="space-y-3">
@@ -1330,6 +1301,35 @@ export const OrderFormPage: React.FC = () => {
                                 </div>
                             );
                         })}
+                    </div>
+
+                    <div className="mt-4 flex flex-wrap items-center justify-end gap-3 border-t border-slate-100 pt-4">
+                        <button
+                            type="button"
+                            onClick={handleOpenRegisterProductModal}
+                            className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-600 hover:bg-blue-100 transition-colors"
+                        >
+                            <Plus size={15} />
+                            New Product
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                append({
+                                    productId: '',
+                                    productUnitId: '',
+                                    name: '',
+                                    unitName: '',
+                                    conversionQty: 1,
+                                    quantity: 1,
+                                    unitPrice: 0,
+                                });
+                            }}
+                            className="flex cursor-pointer items-center gap-1.5 rounded-lg border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-semibold text-blue-600 hover:bg-blue-100 transition-colors"
+                        >
+                            <Plus size={15} />
+                            <span>Add Product</span>
+                        </button>
                     </div>
                 </div>
 

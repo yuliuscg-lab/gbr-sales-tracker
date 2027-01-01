@@ -64,24 +64,26 @@ export const downloadPackingListPdf = (order: OrderRecord) => {
     ]);
 
     autoTable(doc, {
-        startY: 50,
+        startY: 43,
+        margin: { top: 12, bottom: 12, left: 14, right: 14 },
         head: [['No', 'Nama Item / Produk', 'Jumlah', 'Satuan']],
         body: tableRows,
         theme: 'grid',
         headStyles: {
             fillColor: [255, 255, 255],
             textColor: [0, 0, 0],
-            fontSize: 9,
+            fontSize: 8.5,
             fontStyle: 'bold',
             halign: 'center',
+            cellPadding: { top: 1.8, right: 2.5, bottom: 1.8, left: 2.5 },
             lineWidth: 0.1,
             lineColor: [0, 0, 0],
         },
         styles: {
-            fontSize: 9,
-            cellPadding: 3.5,
-            lineWidth:0.1,
-            lineColor: [0,0,0]
+            fontSize: 8.5,
+            cellPadding: { top: 1.4, right: 2.5, bottom: 1.4, left: 2.5 },
+            lineWidth: 0.1,
+            lineColor: [0, 0, 0],
         },
         columnStyles: {
             0: { halign: 'center', cellWidth: 12 },
